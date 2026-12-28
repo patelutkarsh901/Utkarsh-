@@ -10,7 +10,7 @@ from kivy.utils import platform
 from google import genai
 from google.genai import types
 
-API_KEY = "YOUR_GEMINI_API_KEY_HERE"
+API_KEY = "Ab8RN6Ih5TJ1YzFtPmv21Fo2kos7TiW6kOIhgA6F5-3nvL0yZg"
 
 if platform == 'android':
     from jnius import autoclass, PythonJavaClass, java_method
