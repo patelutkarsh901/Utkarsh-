@@ -31,7 +31,9 @@ jobs:
             platforms;android-34
             build-tools;34.0.0
       - name: Create SDK tools symlink
-        run: ln -s /usr/local/lib/android/sdk/cmdline-tools/latest /usr/local/lib/android/sdk/tools
+        run: |
+             ln -s /usr/local/lib/android/sdk/cmdline-tools/latest /usr/local/lib/android/sdk/tools
+             export ACLOCAL_PATH=/usr/share/aclocal
       - name: Build APK with Buildozer
         run: buildozer -v android debug
 
