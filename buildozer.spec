@@ -1,4 +1,3 @@
-```ini
 [app]
 title = JARVIS AI
 package.name = jarvisai
