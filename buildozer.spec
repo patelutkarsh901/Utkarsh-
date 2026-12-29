@@ -6,6 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
 version = 1.0
 requirements = python3,kivy,pyjnius,requests,urllib3,certifi,idna,charset-normalizer
+icon.filename = icon.png
 orientation = portrait
 fullscreen = 0
 android.permissions = INTERNET,RECORD_AUDIO,CAMERA,CALL_PHONE,READ_CONTACTS,QUERY_ALL_PACKAGES
