@@ -11,6 +11,7 @@ fullscreen = 0
 android.permissions = INTERNET,RECORD_AUDIO,CAMERA,CALL_PHONE,READ_CONTACTS,QUERY_ALL_PACKAGES
 android.api = 34
 android.minapi = 24
+android.build_tools_version = 36.0.0
 android.archs = arm64-v8a
 android.accept_sdk_license = True
 android.ndk = 25b
