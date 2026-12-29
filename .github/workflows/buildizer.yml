@@ -73,6 +73,8 @@ jobs:
           fi
           yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;37.0.0"
           ls "$SDK/build-tools"
+      - name: Create secret key file
+        run: echo "API_KEY = '${{ secrets.GEMINI_API_KEY }}'" > secret_key.py
       - name: Build APK with Buildozer
         run: buildozer -v android debug
 
