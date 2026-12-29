@@ -17,7 +17,7 @@ except ImportError:
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
-                 "Keep every response concise (1 to 3 sentences) with zero markdown symbols.")
+                 "Keep every response concise (1 to 3 sentences) with zero markdown symbols. Always respond in the user's language.")
 
 if platform == 'android':
     from jnius import autoclass, PythonJavaClass, java_method
@@ -165,7 +165,7 @@ class JarvisApp(App):
 
         self.tts = TextToSpeech(context, None)
         self.tts_listener = TTSListener(self)
-
+        self.history = []
         self.camera_manager = context.getSystemService(Context.CAMERA_SERVICE)
         self.camera_id = self.camera_manager.getCameraIdList()[0]
 
@@ -179,7 +179,7 @@ class JarvisApp(App):
             self.is_awake = True
             self.toggle_btn.text = "SHUT DOWN"
             self.toggle_btn.background_color = (0.9, 0.2, 0.2, 1)
-            self.respond("Systems online. How can I help, Sir?")
+            self.respond("Hello Sir, I am online now. How can I help You")
         else:
             self.is_active = False
             self.is_awake = False
@@ -268,22 +268,13 @@ class JarvisApp(App):
                 context.startActivity(Intent("android.media.action.STILL_IMAGE_CAMERA"))
                 self.respond("Opening camera.")
                 return True
-            apps = {
-                "youtube": "com.google.android.youtube",
-                "whatsapp": "com.whatsapp",
-                "chrome": "com.android.chrome",
-                "instagram": "com.instagram.android",
-                "maps": "com.google.android.apps.maps",
-            }
-            for name, pkg in apps.items():
-                if name in target:
-                    intent = context.getPackageManager().getLaunchIntentForPackage(pkg)
-                    if intent:
-                        context.startActivity(intent)
-                        self.respond(f"Opening {name}.")
-                    else:
-                        self.respond(f"{name} is not installed.")
-                    return True
+                pm = context.getPackageManager()
+                apps = pm.getInstalledApplications(0)
+                for app in apps:
+                    if target.lower() in pm.getApplicationLabel(app).toString().lower():
+                        intent = pm.getLaunchIntentForPackage(app.packageName)
+                        if intent:
+                            context.startActivity(intent)
 
         if cmd.startswith("call "):
             target = cmd[5:].strip()
