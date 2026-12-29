@@ -75,6 +75,9 @@ jobs:
           ls "$SDK/build-tools"
       - name: Create secret key file
         run: echo "API_KEY = '${{ secrets.GEMINI_API_KEY }}'" > secret_key.py
+             echo "ELEVEN_LABS_API_KEY = '${{ secrets.ELEVEN_LABS_API }}'"
+             echo "VOICE_ID = '${{ secrets.VOICE_SIA }}'"
+    
       - name: Build APK with Buildozer
         run: buildozer -v android debug
 
