@@ -27,7 +27,11 @@ jobs:
         with:
           python-version: '3.10'
       - name: Install Android SDK Command Line Tools
-        run: echo y | sdkmanager "cmdline-tools;latest"
+        run: |
+          mkdir -p $HOME/.android/cmdline-tools
+          curl -sS [https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip](https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip) -o cmdline.zip
+          unzip -q cmdline.zip -d $HOME/.android/cmdline-tools
+          mv $HOME/.android/cmdline-tools/cmdline-tools $HOME/.android/cmdline-tools/latest
       - name: Install Build Tools
         run: sdkmanager "build-tools;36.0.0"
       - name: Update apt package lists
