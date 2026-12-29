@@ -16,7 +16,7 @@ jobs:
         uses: actions/cache@v3
         with:
           path: /home/runner/.android
-          key: android-sdk-{{ runner.os }}-{{ github.run_id }}
+          key: android-sdk-{{ runner.os }}-{{ github.run_id }}-v2
           restore-keys: android-sdk-${{ runner.os }}-
    
           
