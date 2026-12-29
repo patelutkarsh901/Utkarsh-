@@ -38,7 +38,7 @@ jobs:
            unzip -q cmdline.zip -d $HOME/.android/cmdline-tools
            mv $HOME/.android/cmdline-tools/cmdline-tools $HOME/.android/cmdline-tools/latest
            echo "$HOME/.android/cmdline-tools/latest/bin" >> $GITHUB_PATH
-    
+           echo y | $ANDROID_HOME/cmdline-toolbox/latest/bin/sdkmanager --licenses
       - name: Install Build Tools
         run: sdkmanager "build-tools;36.0.0"
       - name: Update apt package lists
