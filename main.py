@@ -112,6 +112,8 @@ else:
 
 
 class JarvisApp(App):
+    def on_start(self):
+        request_permissions([Permission.INTERNET])
     def build(self):
         self.title = "J.A.R.V.I.S."
         self.is_active = False
