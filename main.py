@@ -267,85 +267,84 @@ class JarvisApp(App):
 
         apps = {
             "youtube": "com.google.android.youtube",
-
-"whatsapp": "com.whatsapp",
-"chrome": "com.android.chrome",
-"instagram": "com.instagram.android",
-"maps": "com.google.android.apps.maps",
-"camera": "com.android.camera",
-"settings": "android.settings.SETTINGS"
-}
-if cmd.startswith("open "):
-target = cmd.replace("open ", "").strip()
-if target == "settings":
-context.startActivity(Intent("android.settings.SETTINGS"))
-self.respond("Opening Settings.")
-return True
-for name, pkg in apps.items():
-if name in target:
-launch_intent = context.getPackageManager().getLaunchIntentForPackage(pkg)
-if launch_intent:
-context.startActivity(launch_intent)
-self.respond(f"Opening {name}.")
-else:
-self.respond(f"{name} is not installed.")
-return True
-if cmd.startswith("call "):
-target = cmd.replace("call ", "").strip()
-digits = "".join(filter(str.isdigit, target))
-number = digits if len(digits) >= 3 else self.find_contact_number(target)
-if number:
-call_intent = Intent(Intent.ACTION_CALL)
-call_intent.setData(Uri.parse(f"tel:{number}"))
-context.startActivity(call_intent)
-self.respond(f"Calling {target}.")
-else:
-self.respond(f"I could not find {target} in your contacts.")
-return True
-return False
+            "whatsapp": "com.whatsapp",
+            "chrome": "com.android.chrome",
+            "instagram": "com.instagram.android",
+            "maps": "com.google.android.apps.maps",
+            "camera": "com.android.camera",
+            "settings": "android.settings.SETTINGS"
+             }
+        if cmd.startswith("open "):
+           target = cmd.replace("open ", "").strip()
+        if target == "settings":
+           context.startActivity(Intent("android.settings.SETTINGS"))
+           self.respond("Opening Settings.")
+           return True
+        for name, pkg in apps.items():
+        if name in target:
+          launch_intent = context.getPackageManager().getLaunchIntentForPackage(pkg)
+        if launch_intent:
+           context.startActivity(launch_intent)
+           self.respond(f"Opening {name}.")
+        else:
+           self.respond(f"{name} is not installed.")
+           return True
+        if cmd.startswith("call "):
+           target = cmd.replace("call ", "").strip()
+           digits = "".join(filter(str.isdigit, target))
+           number = digits if len(digits) >= 3 else self.find_contact_number(target)
+       if number:
+          call_intent = Intent(Intent.ACTION_CALL)
+          call_intent.setData(Uri.parse(f"tel:{number}"))
+          context.startActivity(call_intent)
+          self.respond(f"Calling {target}.")
+       else:
+          self.respond(f"I could not find {target} in your contacts.")
+          return True
+          return False
 def find_contact_number(self, name):
 try:
-resolver = PythonActivity.mActivity.getContentResolver()
-cursor = resolver.query(ContactsContract_Phones.CONTENT_URI, None, None, None, None)
+    resolver = PythonActivity.mActivity.getContentResolver()
+    cursor = resolver.query(ContactsContract_Phones.CONTENT_URI, None, None, None, None)
 if cursor:
-name_idx = cursor.getColumnIndex(ContactsContract_Phones.DISPLAY_NAME)
-num_idx = cursor.getColumnIndex(ContactsContract_Phones.NUMBER)
+      name_idx = cursor.getColumnIndex(ContactsContract_Phones.DISPLAY_NAME)
+      num_idx = cursor.getColumnIndex(ContactsContract_Phones.NUMBER)
 while cursor.moveToNext():
-c_name = cursor.getString(name_idx)
+   c_name = cursor.getString(name_idx)
 if c_name and name in c_name.lower():
-number = cursor.getString(num_idx)
-cursor.close()
+   number = cursor.getString(num_idx)
+   cursor.close()
 return number
-cursor.close()
+  cursor.close()
 except Exception:
 pass
 return None
 @run_on_ui_thread
 def set_flashlight(self, state):
-try:
-self.camera_manager.setTorchMode(self.camera_id, state)
+   try:
+      self.camera_manager.setTorchMode(self.camera_id, state)
 except Exception as e:
-self.append_chat(f"[i]Torch error: {str(e)}[/i]\n")
+   self.append_chat(f"[i]Torch error: {str(e)}[/i]\n")
 def ask_gemini(self, prompt):
-try:
-response = self.chat.send_message(prompt)
-reply = response.text.replace("*", "").strip()
+  try:
+    response = self.chat.send_message(prompt)
+    reply = response.text.replace("*", "").strip()
 except Exception:
-reply = "I am unable to connect to the network right now."
-Clock.schedule_once(lambda dt: self.respond(reply))
+    reply = "I am unable to connect to the network right now."
+    Clock.schedule_once(lambda dt: self.respond(reply))
 def respond(self, reply):
-self.append_chat(f"[b]J.A.R.V.I.S.:[/b] {reply}\n\n")
-self.speak(reply)
-@run_on_ui_thread
+    self.append_chat(f"[b]J.A.R.V.I.S.:[/b] {reply}\n\n")
+    self.speak(reply)
+  @run_on_ui_thread
 def speak(self, text):
-if hasattr(self, 'tts'):
-params = HashMap()
-params.put("utteranceId", "jarvis_msg")
-self.tts.speak(text, TextToSpeech.QUEUE_FLUSH, params)
+  if hasattr(self, 'tts'):
+    params = HashMap()
+    params.put("utteranceId", "jarvis_msg")
+    self.tts.speak(text, TextToSpeech.QUEUE_FLUSH, params)
 def update_status(self, status):
-self.status_label.text = status
+   self.status_label.text = status
 def append_chat(self, text):
-self.chat_history.text += text
-self.scroll.scroll_y = 0
+   self.chat_history.text += text
+   self.scroll.scroll_y = 0
 if name == "main":
 JarvisApp().run()
