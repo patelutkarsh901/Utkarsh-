@@ -12,19 +12,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4.2.0
+
       - name: Cache Android SDK
         uses: actions/cache@v3
         with:
           path: /home/runner/.android
-          key: android-sdk-{{ runner.os }}-{{ github.run_id }}-v2
+          key: android-sdk-${{ runner.os }}-${{ github.run_id }}-v2
           restore-keys: android-sdk-${{ runner.os }}-
+
       - name: Cache Buildozer
         uses: actions/cache@v3
         with:
-         path: /home/runner/utils/.buildozer
-         key: buildozer-{{ runner.os }}-{{ github.run_id }}-v2
-         restore-keys: buildozer-${{ runner.os }}-
-          
+          path: /home/runner/utils/.buildozer
+          key: buildozer-${{ runner.os }}-${{ github.run_id }}-v2
+          restore-keys: buildozer-${{ runner.os }}-
+
       - name: Setup swap space
         run: |
           sudo swapoff /swapfile || true
@@ -38,23 +40,28 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.10'
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
-             java-version: '21'
-             distribution: 'temurin'
+          java-version: '21'
+          distribution: 'temurin'
+
       - name: Install Android SDK Command Line Tool
         run: |
-           mkdir -p $HOME/.android/cmdline-tools
-           curl -sS https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline.zip
-           unzip -q cmdline.zip -d $HOME/.android/cmdline-tools
-           mv $HOME/.android/cmdline-tools/cmdline-tools $HOME/.android/cmdline-tools/latest
-           echo "$HOME/.android/cmdline-tools/latest/bin" >> $GITHUB_PATH
-           echo y | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
+          mkdir -p $HOME/.android/cmdline-tools
+          curl -sS https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline.zip
+          unzip -q cmdline.zip -d $HOME/.android/cmdline-tools
+          mv $HOME/.android/cmdline-tools/cmdline-tools $HOME/.android/cmdline-tools/latest
+          echo "$HOME/.android/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo y | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
+
       - name: Install Build Tools
         run: sdkmanager "build-tools;34.0.0"
+
       - name: Update apt package lists
         run: sudo apt-get update
+
       - name: Install Buildozer dependencies
         run: |
           sudo apt-get update
@@ -63,6 +70,7 @@ jobs:
           sudo apt-get install -y build-essential git ffmpeg libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev libportmidi-dev libswscale-dev libavformat-dev libavcodec-dev zlib1g-dev libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good automake libtool pkg-config zip unzip openjdk-17-jdk autoconf m4 libltdl-dev
           pip install --upgrade pip
           pip install buildozer cython==0.29.36
+
       - name: Install stable build-tools
         run: |
           SDK="$HOME/.buildozer/android/platform/android-sdk"
@@ -73,11 +81,13 @@ jobs:
           fi
           yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;37.0.0"
           ls "$SDK/build-tools"
+
       - name: Create secret key file
-        run: echo "API_KEY = '${{ secrets.GEMINI_API_KEY }}'"
-             echo "ELEVEN_LABS_API_KEY = '${{ secrets.ELEVEN_LABS_API }}'"
-             echo "VOICE_ID = '${{ secrets.VOICE_SIA }}'"
-    
+        run: |
+          echo "API_KEY = '${{ secrets.GEMINI_API_KEY }}'" > config.py
+          echo "ELEVEN_LABS_API_KEY = '${{ secrets.ELEVEN_LABS_API }}'" >> config.py
+          echo "VOICE_ID = '${{ secrets.VOICE_SIA }}'" >> config.py
+
       - name: Build APK with Buildozer
         run: buildozer -v android debug
 
