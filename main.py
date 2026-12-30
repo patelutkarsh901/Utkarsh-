@@ -1,13 +1,17 @@
 import json
-import os
+import math
 import datetime
 import threading
 import urllib.request
+import urllib.error
 from kivy.app import App
+from kivy.core.window import Window
+from kivy.graphics import Color, Ellipse
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.widget import Widget
 from kivy.clock import Clock
 from kivy.utils import platform
 
@@ -15,7 +19,8 @@ from config import API_KEY, ELEVEN_LABS_API_KEY, VOICE_ID
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
-                 "Keep every response concise (1 to 3 sentences) with zero markdown symbols. Always respond in the user's language.")
+                 "Keep every response concise (1 to 3 sentences) with zero markdown symbols. "
+                 "Always respond in the user's language.")
 
 if platform == 'android':
     from jnius import autoclass, PythonJavaClass, java_method
@@ -107,39 +112,86 @@ else:
         return func
 
 
+class Orb(Widget):
+    """Glowing orb that breathes slowly, and pulses fast while JARVIS speaks."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.t = 0.0
+        self.amp = 0.25
+        self.speed = 2.0
+        self.bind(pos=self.redraw, size=self.redraw)
+        Clock.schedule_interval(self.tick, 1 / 30)
+
+    def set_mode(self, mode):
+        if mode == 'speaking':
+            self.amp, self.speed = 1.0, 7.0
+        elif mode == 'listening':
+            self.amp, self.speed = 0.6, 4.0
+        else:
+            self.amp, self.speed = 0.25, 2.0
+
+    def tick(self, dt):
+        self.t += dt
+        self.redraw()
+
+    def redraw(self, *args):
+        self.canvas.clear()
+        cx, cy = self.center
+        base = min(self.size) * 0.26
+        pulse = (math.sin(self.t * self.speed) + 1) / 2
+        with self.canvas:
+            for i in range(7, 0, -1):
+                r = base * (1 + 0.16 * i * (0.4 + self.amp * pulse))
+                Color(0.1, 0.55, 1, 0.03 + 0.012 * (8 - i))
+                Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
+            r = base * (1 + 0.08 * self.amp * pulse)
+            Color(0.35, 0.85, 1, 0.95)
+            Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
+            r2 = r * 0.55
+            Color(0.85, 0.97, 1, 0.9)
+            Ellipse(pos=(cx - r2, cy - r2), size=(2 * r2, 2 * r2))
+
+
 class JarvisApp(App):
     def build(self):
         self.title = "J.A.R.V.I.S."
         self.is_active = False
         self.is_awake = False
         self.history = []
+        Window.clearcolor = (0.02, 0.03, 0.08, 1)
 
-        layout = BoxLayout(orientation='vertical', padding=20, spacing=15)
+        layout = BoxLayout(orientation='vertical', padding=20, spacing=12)
 
-        self.status_label = Label(text="STATUS: OFFLINE", size_hint=(1, 0.1),
-                                  font_size='18sp', bold=True, color=(0.2, 0.8, 1, 1))
+        self.status_label = Label(text="STATUS: OFFLINE", size_hint=(1, 0.07),
+                                  font_size='15sp', bold=True,
+                                  color=(0.45, 0.85, 1, 1))
         layout.add_widget(self.status_label)
 
-        self.scroll = ScrollView(size_hint=(1, 0.75))
+        self.orb = Orb(size_hint=(1, 0.36))
+        layout.add_widget(self.orb)
+
+        self.scroll = ScrollView(size_hint=(1, 0.41))
         self.chat_history = Label(
             text="[b]J.A.R.V.I.S.:[/b] Systems offline. Tap START JARVIS to begin.\n\n",
-            markup=True, size_hint_y=None, halign='left', valign='top')
+            markup=True, size_hint_y=None, halign='left', valign='top',
+            color=(0.85, 0.92, 1, 1), font_size='15sp')
         self.chat_history.bind(
             width=lambda label, width: setattr(label, 'text_size', (width, None)),
             texture_size=lambda label, size: setattr(label, 'height', size[1]))
         self.scroll.add_widget(self.chat_history)
         layout.add_widget(self.scroll)
 
-        self.toggle_btn = Button(text="START JARVIS", size_hint=(1, 0.15),
-                                 background_color=(0.1, 0.7, 0.3, 1),
-                                 font_size='18sp', bold=True)
+        self.toggle_btn = Button(text="START JARVIS", size_hint=(1, 0.12),
+                                 background_normal='',
+                                 background_color=(0.05, 0.45, 0.35, 1),
+                                 font_size='17sp', bold=True)
         self.toggle_btn.bind(on_press=self.toggle_jarvis)
         layout.add_widget(self.toggle_btn)
 
         if platform == 'android':
-            request_permissions([Permission.RECORD_AUDIO,
-                                 Permission.CAMERA, Permission.CALL_PHONE,
-                                 Permission.READ_CONTACTS])
+            request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
+                                 Permission.CALL_PHONE, Permission.READ_CONTACTS])
             self.init_android_systems()
 
         return layout
@@ -159,7 +211,6 @@ class JarvisApp(App):
 
         self.tts = TextToSpeech(context, None)
         self.tts_listener = TTSListener(self)
-        self.history = []
         self.camera_manager = context.getSystemService(Context.CAMERA_SERVICE)
         self.camera_id = self.camera_manager.getCameraIdList()[0]
 
@@ -172,13 +223,13 @@ class JarvisApp(App):
             self.is_active = True
             self.is_awake = True
             self.toggle_btn.text = "SHUT DOWN"
-            self.toggle_btn.background_color = (0.9, 0.2, 0.2, 1)
-            self.respond("Hello Sir, I am online now. How can I help You")
+            self.toggle_btn.background_color = (0.55, 0.1, 0.12, 1)
+            self.respond("Hello Sir, I am online now. How can I help you?")
         else:
             self.is_active = False
             self.is_awake = False
             self.toggle_btn.text = "START JARVIS"
-            self.toggle_btn.background_color = (0.1, 0.7, 0.3, 1)
+            self.toggle_btn.background_color = (0.05, 0.45, 0.35, 1)
             self.update_status("STATUS: OFFLINE")
             self.stop_audio()
 
@@ -223,11 +274,19 @@ class JarvisApp(App):
                 return
         except Exception as e:
             print("Command error:", e)
-            self.respond("Sorry Sir, I could not do that.")
+            self.respond(f"Sorry Sir, I could not do that. {e}")
             return
 
         self.update_status("STATUS: THINKING...")
         threading.Thread(target=self.ask_gemini, args=(text,), daemon=True).start()
+
+    def open_target(self, cmd):
+        if cmd.startswith("open "):
+            return cmd[5:].strip()
+        for tail in (" kholo", " khol do", " kholna", " chalu karo"):
+            if cmd.endswith(tail):
+                return cmd[:-len(tail)].strip()
+        return None
 
     def execute_device_command(self, cmd):
         context = PythonActivity.mActivity
@@ -247,13 +306,13 @@ class JarvisApp(App):
             self.respond(f"Battery is currently at {level} percent.")
             return True
 
-        if "what time" in cmd or "current time" in cmd:
+        if "what time" in cmd or "current time" in cmd or "time batao" in cmd:
             now = datetime.datetime.now().strftime("%I:%M %p")
             self.respond(f"The time is {now}.")
             return True
 
-        if cmd.startswith("open "):
-            target = cmd[5:].strip()
+        target = self.open_target(cmd)
+        if target:
             if "settings" in target:
                 context.startActivity(Intent("android.settings.SETTINGS"))
                 self.respond("Opening Settings.")
@@ -264,10 +323,11 @@ class JarvisApp(App):
                 return True
             pm = context.getPackageManager()
             apps = pm.getInstalledApplications(0)
-            for app in apps:
-                label = pm.getApplicationLabel(app).toString().lower()
-                if target.lower() in label:
-                    intent = pm.getLaunchIntentForPackage(app.packageName)
+            for i in range(apps.size()):
+                info = apps.get(i)
+                label = str(pm.getApplicationLabel(info)).lower()
+                if target in label:
+                    intent = pm.getLaunchIntentForPackage(info.packageName)
                     if intent:
                         context.startActivity(intent)
                         self.respond(f"Opening {target}.")
@@ -324,7 +384,8 @@ class JarvisApp(App):
 
     def ask_gemini(self, prompt):
         try:
-            if not API_KEY:
+            key = (API_KEY or "").strip()
+            if not key:
                 raise ValueError("API key missing")
             import ssl
             import certifi
@@ -337,16 +398,24 @@ class JarvisApp(App):
                 "https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{MODEL}:generateContent",
                 data=body,
-                headers={"Content-Type": "application/json", "x-goog-api-key": API_KEY})
+                headers={"Content-Type": "application/json", "x-goog-api-key": key})
             context = ssl.create_default_context(cafile=certifi.where())
             with urllib.request.urlopen(request, timeout=30, context=context) as response:
                 data = json.load(response)
             parts = data["candidates"][0]["content"]["parts"]
             reply = "".join(p.get("text", "") for p in parts).replace("*", "").strip()
             self.history = (contents + [{"role": "model", "parts": [{"text": reply}]}])[-20:]
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = json.loads(e.read().decode())["error"]["message"][:160]
+            except Exception:
+                pass
+            print("Gemini HTTP error:", e.code, detail)
+            reply = f"Network error {e.code}. {detail}"
         except Exception as e:
             print("Gemini error:", e)
-            reply = f"I am unable to connect to the network right now. Error: {e}"
+            reply = f"I am unable to connect right now. Error: {e}"
         Clock.schedule_once(lambda dt: self.respond(reply))
 
     def respond(self, reply):
@@ -364,6 +433,12 @@ class JarvisApp(App):
 
     def update_status(self, status):
         self.status_label.text = status
+        if "SPEAKING" in status:
+            self.orb.set_mode('speaking')
+        elif "LISTENING" in status or "ACTIVE" in status:
+            self.orb.set_mode('listening')
+        else:
+            self.orb.set_mode('idle')
 
     def append_chat(self, text):
         self.chat_history.text += text
