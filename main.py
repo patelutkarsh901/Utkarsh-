@@ -1,4 +1,5 @@
 import json
+import os
 import datetime
 import threading
 import urllib.request
@@ -10,10 +11,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-try:
-    from secret_key import API_KEY  # banayi jati hai GitHub Actions mein
-except ImportError:
-    API_KEY = ""
+API_KEY = os.environ.get("GEMINI_API_KEY", "") 
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
@@ -347,7 +345,7 @@ class JarvisApp(App):
             self.history = (contents + [{"role": "model", "parts": [{"text": reply}]}])[-20:]
         except Exception as e:
             print("Gemini error:", e)
-            reply = "I am unable to connect to the network right now."
+            reply = f"I am unable to connect to the network right now. Error: {e}"
         Clock.schedule_once(lambda dt: self.respond(reply))
 
     def respond(self, reply):
