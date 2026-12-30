@@ -11,7 +11,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-API_KEY = os.environ.get("GEMINI_API_KEY", "") 
+from config import API_KEY, ELEVEN_LABS_API_KEY, VOICE_ID
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
@@ -90,8 +90,6 @@ if platform == 'android':
         def onEvent(self, eventType, params):
             pass
 
-    # UtteranceProgressListener ek abstract class hai, jise pyjnius implement
-    # nahi kar sakta, isliye yeh interface use kiya hai
     class TTSListener(PythonJavaClass):
         __javainterfaces__ = ['android/speech/tts/TextToSpeech$OnUtteranceCompletedListener']
         __javacontext__ = 'app'
@@ -110,8 +108,6 @@ else:
 
 
 class JarvisApp(App):
-    def on_start(self):
-        request_permissions([Permission.INTERNET])
     def build(self):
         self.title = "J.A.R.V.I.S."
         self.is_active = False
@@ -141,7 +137,7 @@ class JarvisApp(App):
         layout.add_widget(self.toggle_btn)
 
         if platform == 'android':
-            request_permissions([Permission.RECORD_AUDIO, Permission.INTERNET,
+            request_permissions([Permission.RECORD_AUDIO,
                                  Permission.CAMERA, Permission.CALL_PHONE,
                                  Permission.READ_CONTACTS])
             self.init_android_systems()
@@ -266,13 +262,18 @@ class JarvisApp(App):
                 context.startActivity(Intent("android.media.action.STILL_IMAGE_CAMERA"))
                 self.respond("Opening camera.")
                 return True
-                pm = context.getPackageManager()
-                apps = pm.getInstalledApplications(0)
-                for app in apps:
-                    if target.lower() in pm.getApplicationLabel(app).toString().lower():
-                        intent = pm.getLaunchIntentForPackage(app.packageName)
-                        if intent:
-                            context.startActivity(intent)
+            pm = context.getPackageManager()
+            apps = pm.getInstalledApplications(0)
+            for app in apps:
+                label = pm.getApplicationLabel(app).toString().lower()
+                if target.lower() in label:
+                    intent = pm.getLaunchIntentForPackage(app.packageName)
+                    if intent:
+                        context.startActivity(intent)
+                        self.respond(f"Opening {target}.")
+                        return True
+            self.respond(f"I could not find {target} on your phone.")
+            return True
 
         if cmd.startswith("call "):
             target = cmd[5:].strip()
