@@ -1,6 +1,5 @@
 import os
 import json
-from dictionary.doc import extract_words
 import datetime
 import threading
 import urllib.request
@@ -13,67 +12,15 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.textinput import TextInput
 from kivy.clock import Clock
 from kivy.utils import platform
-
-from kivy.config import Config
-
-SECTION = "JARVIS"
-KEY_NAME = "API_KEY"
-
-from threading import Event
-from kivy.clock import Clock
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.textinput import TextInput
-
-# ... बाकी कोड के बाद ...
-
-def load_api_key():
-    # Config से सेव की गई की चेक करें
-    saved_key = Config.get(SECTION, KEY_NAME, fallback=None)
-    if saved_key:
-        return saved_key
-
-    # की न मिलने पर पॉपअप के ज़रिए यूज़र से इनपुट लें
-    api_wait_event = Event()
-    entered_key = {}
-
-    def on_btn_press(instance, text_input):
-        value = text_input.text.strip()
-        if value:
-            # की को कॉन्फ़िग में सेव करें
-            Config.set(SECTION, KEY_NAME, value)
-            Config.write()
-            enterd_key['key'] = value
-            popup.dismiss()
-            api_wait_event.set()
-
-    def create_and_open_popup(dt):
-        content = BoxLayout(orientation='vertical', padding=10, spacing=10)
-
-        label = Label(text="Gemini API Key नहीं मिली। कृपया नीचे दर्ज करें:")
-        content.add_widget(label)
-
-        text_input = TextInput(hint_text="API Key यहाँ पेस्ट करें", multiline=False)
-        content.add_widget(text_input)
-
-        submit_btn = Button(text="Save Key", size_hint_y=None, height=50)
-        submit_btn.bind(on_press=lambda instance: on_btn_press(instance, text_input))
-        content.add_widget(submit_btn)
-
-        popup = Popup(title="API Key Configuration", content=content, size_hint=(0.9, 0.45), auto_dismiss=False)
-        popup.open()
-
-    # UI थ्रेड पर पॉपअप ओपन करें
-    Clock.schedule_once(create_and_open_popup)
-
-    # यूज़र के इनपुट देने का इंतज़ार करें
-    api_wait_event.wait()
-
-    return entered_key['key']
-    
-api_key = load_api_key()
 from features.orb import Orb
+
+try:
+    from config import API_KEY
+except ImportError:
+    API_KEY = ""
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
@@ -176,6 +123,7 @@ class JarvisApp(App):
         self.is_active = False
         self.is_awake = False
         self.history = []
+        self.api_key = (API_KEY or "").strip() or self.load_saved_key()
         Window.clearcolor = (0.015, 0.025, 0.07, 1)
 
         layout = BoxLayout(orientation='vertical', padding=20, spacing=12)
@@ -221,7 +169,45 @@ class JarvisApp(App):
                                  Permission.CALL_PHONE, Permission.READ_CONTACTS])
             self.init_android_systems()
 
+        if not self.api_key:
+            Clock.schedule_once(lambda dt: self.ask_key_popup(), 1)
+
         return layout
+
+    def key_path(self):
+        return os.path.join(self.user_data_dir, "api_key.txt")
+
+    def load_saved_key(self):
+        try:
+            with open(self.key_path()) as f:
+                return f.read().strip()
+        except Exception:
+            return ""
+
+    def ask_key_popup(self):
+        content = BoxLayout(orientation='vertical', padding=10, spacing=10)
+        content.add_widget(Label(text="Gemini API key not found. Paste your key below:"))
+        text_input = TextInput(hint_text="API key", multiline=False)
+        content.add_widget(text_input)
+        save_btn = Button(text="Save Key", size_hint_y=None, height=50)
+        content.add_widget(save_btn)
+        popup = Popup(title="API Key", content=content,
+                      size_hint=(0.9, 0.45), auto_dismiss=False)
+
+        def on_save(instance):
+            value = text_input.text.strip()
+            if not value:
+                return
+            try:
+                with open(self.key_path(), "w") as f:
+                    f.write(value)
+            except Exception as e:
+                print("Key save error:", e)
+            self.api_key = value
+            popup.dismiss()
+
+        save_btn.bind(on_press=on_save)
+        popup.open()
 
     @run_on_ui_thread
     def init_android_systems(self):
@@ -420,7 +406,7 @@ class JarvisApp(App):
 
     def ask_gemini(self, prompt):
         try:
-            key = (API_KEY or "").strip()
+            key = (self.api_key or "").strip()
             if not key:
                 raise ValueError("API key missing")
             import ssl
