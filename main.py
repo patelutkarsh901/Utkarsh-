@@ -61,7 +61,6 @@ def load_api_key():
         submit_btn.bind(on_press=lambda instance: on_btn_press(instance, text_input))
         content.add_widget(submit_btn)
 
-        nonlocal popup
         popup = Popup(title="API Key Configuration", content=content, size_hint=(0.9, 0.45), auto_dismiss=False)
         popup.open()
 
