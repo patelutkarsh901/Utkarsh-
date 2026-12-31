@@ -12,7 +12,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-from config import API_KEY, ELEVEN_LABS_API_KEY, VOICE_ID
+from config import API_KEY
 from features.orb import Orb
 
 MODEL = "gemini-3.5-flash-lite"
