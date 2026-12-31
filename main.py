@@ -1,4 +1,6 @@
+import os
 import json
+from dictionary.doc import extract_words
 import datetime
 import threading
 import urllib.request
@@ -14,7 +16,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-from config import API_KEY
+api_key = os.environ.get('API_KEY')
 from features.orb import Orb
 
 MODEL = "gemini-3.5-flash-lite"
