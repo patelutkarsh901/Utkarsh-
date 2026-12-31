@@ -21,19 +21,58 @@ from kivy.config import Config
 SECTION = "JARVIS"
 KEY_NAME = "API_KEY"
 
+from threading import Event
+from kivy.clock import Clock
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.textinput import TextInput
+
+# ... बाकी कोड के बाद ...
+
 def load_api_key():
-    
+    # Config से सेव की गई की चेक करें
     saved_key = Config.get(SECTION, KEY_NAME, fallback=None)
-    
     if saved_key:
         return saved_key
-    
-    # यहाँ पॉपअप ट्रिगर करके यूजर से की लें
-    new_key = "YOUR_API_KEY_HERE"
-    Config.set(SECTION, KEY_NAME, new_key)
-    Config.write()
-    return new_key
 
+    # की न मिलने पर पॉपअप के ज़रिए यूज़र से इनपुट लें
+    api_wait_event = Event()
+    entered_key = {}
+
+    def on_btn_press(instance, text_input):
+        value = text_input.text.strip()
+        if value:
+            # की को कॉन्फ़िग में सेव करें
+            Config.set(SECTION, KEY_NAME, value)
+            Config.write()
+            enterd_key['key'] = value
+            popup.dismiss()
+            api_wait_event.set()
+
+    def create_and_open_popup(dt):
+        content = BoxLayout(orientation='vertical', padding=10, spacing=10)
+
+        label = Label(text="Gemini API Key नहीं मिली। कृपया नीचे दर्ज करें:")
+        content.add_widget(label)
+
+        text_input = TextInput(hint_text="API Key यहाँ पेस्ट करें", multiline=False)
+        content.add_widget(text_input)
+
+        submit_btn = Button(text="Save Key", size_hint_y=None, height=50)
+        submit_btn.bind(on_press=lambda instance: on_btn_press(instance, text_input))
+        content.add_widget(submit_btn)
+
+        nonlocal popup
+        popup = Popup(title="API Key Configuration", content=content, size_hint=(0.9, 0.45), auto_dismiss=False)
+        popup.open()
+
+    # UI थ्रेड पर पॉपअप ओपन करें
+    Clock.schedule_once(create_and_open_popup)
+
+    # यूज़र के इनपुट देने का इंतज़ार करें
+    api_wait_event.wait()
+
+    return entered_key['key']
+    
 api_key = load_api_key()
 from features.orb import Orb
 
