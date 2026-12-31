@@ -53,6 +53,7 @@ jobs:
           curl -sS https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline.zip
           unzip -q cmdline.zip -d $HOME/.android/cmdline-tools
           rm -rf $ANDROID_HOME/cmdline-tools/*
+          rm -rf $HOME/.android/cmdline-tools/latest/*
           mv $HOME/.android/cmdline-tools/cmdline-tools $HOME/.android/cmdline-tools/latest
           echo "$HOME/.android/cmdline-tools/latest/bin" >> $GITHUB_PATH
           echo y | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
