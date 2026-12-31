@@ -13,6 +13,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4.2.0
 
+      - name: Create config.py
+        run: echo "API_KEY = '${{ secrets.GEMINI_API_KEY }}'" > config.py
+
       - name: Cache Android SDK
         uses: actions/cache@v3
         with:
@@ -87,8 +90,7 @@ jobs:
 
       - name: Build APK with Buildozer
         run: buildozer -v android debug
-        env:
-          API_KEY: ${{ secrets.API_KEY }}
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
