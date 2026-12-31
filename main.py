@@ -130,14 +130,14 @@ class JarvisApp(App):
          anchor.add_widget(self.orb)
          layout.add_widget(anchor)
 
-       self.history_btn.bind(on_release=self.show_history_popup)
-       layout.add_widget(self.history_btn)
+         self.history_btn.bind(on_release=self.show_history_popup)
+         layout.add_widget(self.history_btn)
 
-def show_history_popup(self, instance):
-    content = ScrollView(size_hint_y=None, height=400)
-    content.add_widget(self.chat_history)
-    popup = Popup(title='Chat History', content=content, size_hint=(0.9, 0.6))
-    popup.open()
+    def show_history_popup(self, instance):
+        content = ScrollView(size_hint_y=None, height=400)
+        content.add_widget(self.chat_history)
+        popup = Popup(title='Chat History', content=content, size_hint=(0.9, 0.6))
+        popup.open()
 
         if platform == 'android':
             request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
