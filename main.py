@@ -12,7 +12,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-from config import API_KEY
+import os
 from features.orb import Orb
 
 MODEL = "gemini-3.5-flash-lite"
@@ -139,18 +139,11 @@ class JarvisApp(App):
         self.scroll.add_widget(self.chat_history)
         layout.add_widget(self.scroll)
 
-        self.toggle_btn = Button(text="START JARVIS", size_hint=(1, 0.12),
-                                 background_normal='',
-                                 background_color=(0.05, 0.45, 0.35, 1),
-                                 font_size='17sp', bold=True)
-        self.toggle_btn.bind(on_press=self.toggle_jarvis)
-        layout.add_widget(self.toggle_btn)
-
         if platform == 'android':
             request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
                                  Permission.CALL_PHONE, Permission.READ_CONTACTS])
             self.init_android_systems()
-
+            self.listen_again()
         return layout
 
     @run_on_ui_thread
@@ -225,7 +218,9 @@ class JarvisApp(App):
             self.is_awake = False
             self.respond("Going into standby. Say Jarvis whenever you need me.")
             return
-
+        if "Jarvis" in lower:
+           self.is_awake = True
+           return
         try:
             if self.execute_device_command(lower):
                 return
@@ -240,11 +235,16 @@ class JarvisApp(App):
     def open_target(self, cmd):
         if cmd.startswith("open "):
             return cmd[5:].strip()
-        for tail in (" kholo", " khol do", " kholna", " chalu karo"):
+        for tail in (" kholo", " khol do", " kholna", " chalu karo", "batao"):
             if cmd.endswith(tail):
                 return cmd[:-len(tail)].strip()
         return None
-
+    def close_target(self,cmd):
+        if any(w in cmd for w in ["close", "band karo"]):
+          context = PythonActivity.mActivity
+          context.moveTaskToBack(True)
+          self.respond("App band ho gya.")
+          return True 
     def execute_device_command(self, cmd):
         context = PythonActivity.mActivity
 
@@ -341,7 +341,7 @@ class JarvisApp(App):
 
     def ask_gemini(self, prompt):
         try:
-            key = (API_KEY or "").strip()
+            key = (os.environ.get('API_KEY') or "").strip()
             if not key:
                 raise ValueError("API key missing")
             import ssl
