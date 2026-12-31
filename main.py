@@ -1,21 +1,19 @@
 import json
-import math
 import datetime
 import threading
 import urllib.request
 import urllib.error
 from kivy.app import App
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
-from kivy.uix.widget import Widget
 from kivy.clock import Clock
 from kivy.utils import platform
 
 from config import API_KEY, ELEVEN_LABS_API_KEY, VOICE_ID
+from features.orb import Orb
 
 MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
@@ -112,54 +110,13 @@ else:
         return func
 
 
-class Orb(Widget):
-    """Glowing orb that breathes slowly, and pulses fast while JARVIS speaks."""
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.t = 0.0
-        self.amp = 0.25
-        self.speed = 2.0
-        self.bind(pos=self.redraw, size=self.redraw)
-        Clock.schedule_interval(self.tick, 1 / 30)
-
-    def set_mode(self, mode):
-        if mode == 'speaking':
-            self.amp, self.speed = 1.0, 7.0
-        elif mode == 'listening':
-            self.amp, self.speed = 0.6, 4.0
-        else:
-            self.amp, self.speed = 0.25, 2.0
-
-    def tick(self, dt):
-        self.t += dt
-        self.redraw()
-
-    def redraw(self, *args):
-        self.canvas.clear()
-        cx, cy = self.center
-        base = min(self.size) * 0.26
-        pulse = (math.sin(self.t * self.speed) + 1) / 2
-        with self.canvas:
-            for i in range(7, 0, -1):
-                r = base * (1 + 0.16 * i * (0.4 + self.amp * pulse))
-                Color(0.1, 0.55, 1, 0.03 + 0.012 * (8 - i))
-                Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
-            r = base * (1 + 0.08 * self.amp * pulse)
-            Color(0.35, 0.85, 1, 0.95)
-            Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
-            r2 = r * 0.55
-            Color(0.85, 0.97, 1, 0.9)
-            Ellipse(pos=(cx - r2, cy - r2), size=(2 * r2, 2 * r2))
-
-
 class JarvisApp(App):
     def build(self):
         self.title = "J.A.R.V.I.S."
         self.is_active = False
         self.is_awake = False
         self.history = []
-        Window.clearcolor = (0.02, 0.03, 0.08, 1)
+        Window.clearcolor = (0.015, 0.025, 0.07, 1)
 
         layout = BoxLayout(orientation='vertical', padding=20, spacing=12)
 
@@ -434,11 +391,13 @@ class JarvisApp(App):
     def update_status(self, status):
         self.status_label.text = status
         if "SPEAKING" in status:
-            self.orb.set_mode('speaking')
+            self.orb.set_state("speaking")
+        elif "THINKING" in status or "PROCESSING" in status:
+            self.orb.set_state("thinking")
         elif "LISTENING" in status or "ACTIVE" in status:
-            self.orb.set_mode('listening')
+            self.orb.set_state("listening")
         else:
-            self.orb.set_mode('idle')
+            self.orb.set_state("idle")
 
     def append_chat(self, text):
         self.chat_history.text += text
