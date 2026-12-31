@@ -124,26 +124,26 @@ class JarvisApp(App):
                                   font_size='15sp', bold=True,
                                   color=(0.45, 0.85, 1, 1))
         layout.add_widget(self.status_label)
+      
+         anchor = AnchorLayout(anchor_x='center', anchor_y='center')
+         self.orb = Orb(size_hint=(0.5, 0.5))
+         anchor.add_widget(self.orb)
+         layout.add_widget(anchor)
 
-        self.orb = Orb(size_hint=(1, 0.36))
-        layout.add_widget(self.orb)
+       self.history_btn.bind(on_release=self.show_history_popup)
+       layout.add_widget(self.history_btn)
 
-        self.scroll = ScrollView(size_hint=(1, 0.41))
-        self.chat_history = Label(
-            text="[b]J.A.R.V.I.S.:[/b] Systems offline. Tap START JARVIS to begin.\n\n",
-            markup=True, size_hint_y=None, halign='left', valign='top',
-            color=(0.85, 0.92, 1, 1), font_size='15sp')
-        self.chat_history.bind(
-            width=lambda label, width: setattr(label, 'text_size', (width, None)),
-            texture_size=lambda label, size: setattr(label, 'height', size[1]))
-        self.scroll.add_widget(self.chat_history)
-        layout.add_widget(self.scroll)
+def show_history_popup(self, instance):
+    content = ScrollView(size_hint_y=None, height=400)
+    content.add_widget(self.chat_history)
+    popup = Popup(title='Chat History', content=content, size_hint=(0.9, 0.6))
+    popup.open()
 
         if platform == 'android':
             request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
                                  Permission.CALL_PHONE, Permission.READ_CONTACTS])
             self.init_android_systems()
-            self.listen_again()
+            
         return layout
 
     @run_on_ui_thread
@@ -163,7 +163,8 @@ class JarvisApp(App):
         self.tts_listener = TTSListener(self)
         self.camera_manager = context.getSystemService(Context.CAMERA_SERVICE)
         self.camera_id = self.camera_manager.getCameraIdList()[0]
-
+        self.listen_again()
+      
     def toggle_jarvis(self, instance):
         if platform != 'android':
             self.append_chat("[i]Android features run only in the APK.[/i]\n\n")
