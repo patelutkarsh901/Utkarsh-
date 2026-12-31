@@ -16,7 +16,25 @@ from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.utils import platform
 
-api_key = os.environ.get('API_KEY')
+from kivy.config import Config
+
+SECTION = "JARVIS"
+KEY_NAME = "API_KEY"
+
+def load_api_key():
+    
+    saved_key = Config.get(SECTION, KEY_NAME, fallback=None)
+    
+    if saved_key:
+        return saved_key
+    
+    # यहाँ पॉपअप ट्रिगर करके यूजर से की लें
+    new_key = "YOUR_API_KEY_HERE"
+    Config.set(SECTION, KEY_NAME, new_key)
+    Config.write()
+    return new_key
+
+api_key = load_api_key()
 from features.orb import Orb
 
 MODEL = "gemini-3.5-flash-lite"
