@@ -22,11 +22,13 @@ try:
 except ImportError:
     API_KEY = ""
 
-MODEL = "gemini-3.5-flash-lite"
-SYSTEM_PROMPT = ("You are J.A.R.V.I.S., a smart, witty hands-free AI assistant. "
-                 "Keep every response concise (1 to 3 sentences) with zero markdown symbols. "
-                 "Always respond in the user's language.")
-
+MODEL = "gemini-1.5-pro"
+SYSTEM_PROMPT = ("You are JARVIS, a smart, witty hands-free AI assistant. "
+                 "Keep every response concise with zero markdown symbols. "
+                 "Always respond in the user's language.,आप केवल सुरक्षित और कानूनी कार्यों में सहायता करेंगे। कोई भी अनैतिक, हानिकारक या ग़लत अनुरोध मिलने पर उसे स्पष्ट रूप से अस्वीकार कर दें।")
+    model = genai.GenerativeModel(
+    model_name=MODEL,
+    system_instruction=SYSTEM_PROMPT,)
 if platform == 'android':
     from jnius import autoclass, PythonJavaClass, java_method
     from android.permissions import request_permissions, Permission
@@ -137,6 +139,12 @@ class JarvisApp(App):
         self.orb = Orb(size_hint=(1, 1))
         anchor.add_widget(self.orb)
         layout.add_widget(anchor)
+        top_right = AnchorLayout(anchor_x='right', anchor_y='top', size_hint=(1, None), height=50)
+        settings_btn = Button(text='⚙️',size_hint=(None, None),width=dp(40),height=dp(40), )
+        
+        top_right.add_widget(settings_btn)
+        yout.add_widget(top_right)
+
 
         self.chat_history = Label(
             text="[b]J.A.R.V.I.S.:[/b] Systems offline. Tap START JARVIS to begin.\n\n",
@@ -150,19 +158,17 @@ class JarvisApp(App):
         self.history_popup = Popup(title='Chat History', content=self.scroll,
                                    size_hint=(0.9, 0.7))
 
-        self.history_btn = Button(text="CHAT HISTORY", size_hint=(1, 0.08),
+        self.history_btn = Button(text="📋", size_hint=(None, None),
                                   background_normal='',
-                                  background_color=(0.08, 0.2, 0.35, 1),
-                                  font_size='15sp')
+                                  background_color=(0, 0, 0, 0),
+                                  font_size='20sp')
         self.history_btn.bind(on_release=lambda x: self.history_popup.open())
         layout.add_widget(self.history_btn)
-
-        self.toggle_btn = Button(text="START JARVIS", size_hint=(1, 0.12),
-                                 background_normal='',
-                                 background_color=(0.05, 0.45, 0.35, 1),
-                                 font_size='17sp', bold=True)
+        bottom_left = AnchorLayout(anchor_x='left', anchor_y='bottom')
+        self.toggle_btn = Button(text='🎤',size_hint=(None, None),width=dp(40),height=dp(40),background_normal='',background_color=(0, 0, 0, 0),font_size='20sp',)
         self.toggle_btn.bind(on_press=self.toggle_jarvis)
-        layout.add_widget(self.toggle_btn)
+        bottom_left.add_widget(self.toggle_btn)
+        layout.add_widget(bottom_left)
 
         if platform == 'android':
             request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
@@ -171,7 +177,7 @@ class JarvisApp(App):
 
         if not self.api_key:
             Clock.schedule_once(lambda dt: self.ask_key_popup(), 1)
-
+        self.load_history()
         return layout
 
     def key_path(self):
@@ -237,7 +243,7 @@ class JarvisApp(App):
             self.is_awake = True
             self.toggle_btn.text = "SHUT DOWN"
             self.toggle_btn.background_color = (0.55, 0.1, 0.12, 1)
-            self.respond("Hello Sir, I am online now. How can I help you?")
+            self.respond(" Ji sir mai taiyar hu bataiye kya karna hai")
         else:
             self.is_active = False
             self.is_awake = False
@@ -439,7 +445,24 @@ class JarvisApp(App):
             print("Gemini error:", e)
             reply = f"I am unable to connect right now. Error: {e}"
         Clock.schedule_once(lambda dt: self.respond(reply))
+    def load_history():
+    filepath = os.path.join(self.user_data_dir, "history.json")
+    if os.path.exists(filepath):
+        try:
+            with open(filepath, "r") as f:
+                data = json.load(f)
+                self.chat_history.text = "\n".join(data)
+        except Exception:
+            pass
 
+def save_history(self):
+    filepath = os.path.join(self.user_data_dir, "history.json")
+    try:
+        with open(filepath, "w") as f:
+            lines = self.chat_history.text.splitlines()
+            json.dump(lines, f)
+    except Exception:
+        pass
     def respond(self, reply):
         self.append_chat(f"[b]J.A.R.V.I.S.:[/b] {reply}\n\n")
         self.update_status("STATUS: SPEAKING...")
@@ -467,7 +490,7 @@ class JarvisApp(App):
     def append_chat(self, text):
         self.chat_history.text += text
         self.scroll.scroll_y = 0
-
+        self.save_history()
 
 if __name__ == "__main__":
     JarvisApp().run()
