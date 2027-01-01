@@ -26,9 +26,7 @@ MODEL = "gemini-1.5-pro"
 SYSTEM_PROMPT = ("You are JARVIS, a smart, witty hands-free AI assistant. "
                  "Keep every response concise with zero markdown symbols. "
                  "Always respond in the user's language.,आप केवल सुरक्षित और कानूनी कार्यों में सहायता करेंगे। कोई भी अनैतिक, हानिकारक या ग़लत अनुरोध मिलने पर उसे स्पष्ट रूप से अस्वीकार कर दें।")
-    model = genai.GenerativeModel(
-    model_name=MODEL,
-    system_instruction=SYSTEM_PROMPT,)
+    model = genai.GenerativeModel("model_name=MODEL,system_instruction=SYSTEM_PROMPT")
 if platform == 'android':
     from jnius import autoclass, PythonJavaClass, java_method
     from android.permissions import request_permissions, Permission
