@@ -18,6 +18,7 @@ android.accept_sdk_license = True
 android.ndk = 26b
 services = jarvis:service.py:foreground:sticky:foregroundServiceType=microphone
 p4a.branch = develop
+android.resizable = 1
 
 [buildozer]
 log_level = 2
