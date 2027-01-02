@@ -1,0 +1,730 @@
+import os
+import json
+import datetime
+import threading
+import urllib.request
+import urllib.error
+from kivy.app import App
+from kivy.core.window import Window
+from kivy.metrics import dp
+from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.popup import Popup
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.textinput import TextInput
+from kivy.clock import Clock
+from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+import math
+from kivy.uix.slider import Slider
+from kivy.utils import platform
+from features.orb import Orb
+
+try:
+    from dictionary.doc import HINDI_TO_ENGLISH, ENGLISH_TO_HINDI
+except Exception as e:
+    print("Dictionary load error:", e)
+    HINDI_TO_ENGLISH = {}
+    ENGLISH_TO_HINDI = {}
+
+try:
+    from config import API_KEY
+except ImportError:
+    API_KEY = ""
+
+class IconButton(Button):
+    def __init__(self, icon="mic", **kwargs):
+        kwargs.setdefault("background_normal", "")
+        super().__init__(**kwargs)
+        self.icon = icon
+        self.bind(pos=self.redraw, size=self.redraw)
+        self.redraw()
+
+    def set_icon(self, icon):
+        self.icon = icon
+        self.redraw()
+
+    def redraw(self, *args):
+        self.canvas.after.clear()
+        cx, cy = self.center
+        s = min(self.width, self.height) * 0.5
+        with self.canvas.after:
+            Color(1, 1, 1, 1)
+            if self.icon == "mic":
+                RoundedRectangle(pos=(cx - s * 0.18, cy - s * 0.05),
+                                 size=(s * 0.36, s * 0.6), radius=[s * 0.18])
+                Line(ellipse=(cx - s * 0.32, cy - s * 0.22, s * 0.64, s * 0.64, 90, 270),
+                     width=dp(1.5))
+                Line(points=[cx, cy - s * 0.22, cx, cy - s * 0.5], width=dp(1.5))
+                Line(points=[cx - s * 0.2, cy - s * 0.5, cx + s * 0.2, cy - s * 0.5],
+                     width=dp(1.5))
+            elif self.icon == "stop":
+                Rectangle(pos=(cx - s * 0.3, cy - s * 0.3), size=(s * 0.6, s * 0.6))
+            elif self.icon == "gear":
+                r = s * 0.45
+                Line(circle=(cx, cy, r), width=dp(2.5))
+                Line(circle=(cx, cy, r * 0.4), width=dp(1.5))
+                for i in range(8):
+                    a = math.radians(i * 45)
+                    Line(points=[cx + math.cos(a) * r, cy + math.sin(a) * r,
+                                 cx + math.cos(a) * r * 1.4, cy + math.sin(a) * r * 1.4],
+                         width=dp(3))
+            elif self.icon == "list":
+                for i in (-1, 0, 1):
+                    y = cy + i * s * 0.45
+                    Line(points=[cx - s * 0.2, y, cx + s * 0.6, y], width=dp(2))
+                    Rectangle(pos=(cx - s * 0.6, y - s * 0.07), size=(s * 0.14, s * 0.14))
+
+
+THEMES = {"Blue": (0.08, 0.2, 0.35, 1), "Cyan": (0.0, 0.5, 0.6, 1),
+          "Iron Man": (0.6, 0.08, 0.08, 1), "Gold": (0.65, 0.48, 0.05, 1)}
+
+MODEL = "gemini-3.8-flash"
+SYSTEM_PROMPT = ("You are JARVIS, a smart, witty hands-free AI assistant. "
+                 "Keep every response concise with zero markdown symbols. "
+                 "Always respond in the user's language. "
+                 "Only help with safe and legal tasks. Clearly refuse any unethical, "
+                 "harmful or wrong request.")
+
+if platform == 'android':
+    from jnius import autoclass, PythonJavaClass, java_method
+    from android.permissions import request_permissions, Permission
+    from android.runnable import run_on_ui_thread
+
+    PythonActivity = autoclass('org.kivy.android.PythonActivity')
+    Context = autoclass('android.content.Context')
+    Intent = autoclass('android.content.Intent')
+    Uri = autoclass('android.net.Uri')
+    SpeechRecognizer = autoclass('android.speech.SpeechRecognizer')
+    RecognizerIntent = autoclass('android.speech.RecognizerIntent')
+    TextToSpeech = autoclass('android.speech.tts.TextToSpeech')
+    HashMap = autoclass('java.util.HashMap')
+    Locale = autoclass('java.util.Locale')
+    Settings = autoclass('android.provider.Settings')
+    BatteryManager = autoclass('android.os.BatteryManager')
+    Phone = autoclass('android.provider.ContactsContract$CommonDataKinds$Phone')
+
+    class SpeechListener(PythonJavaClass):
+        __javainterfaces__ = ['android/speech/RecognitionListener']
+        __javacontext__ = 'app'
+
+        def __init__(self, app):
+            super().__init__()
+            self.app = app
+
+        def status(self, text):
+            Clock.schedule_once(lambda dt: self.app.update_status(text))
+
+        def retry(self):
+            if self.app.is_active:
+                Clock.schedule_once(lambda dt: self.app.listen_again(), 0.4)
+
+        @java_method('(Landroid/os/Bundle;)V')
+        def onReadyForSpeech(self, params):
+            mode = "ACTIVE (SPEAK NOW)" if self.app.is_awake else "STANDBY (SAY 'JARVIS')"
+            self.status(f"STATUS: {mode}")
+
+        @java_method('()V')
+        def onBeginningOfSpeech(self):
+            self.status("STATUS: LISTENING...")
+
+        @java_method('(F)V')
+        def onRmsChanged(self, rmsdB):
+            pass
+
+        @java_method('([B)V')
+        def onBufferReceived(self, buffer):
+            pass
+
+        @java_method('()V')
+        def onEndOfSpeech(self):
+            self.status("STATUS: PROCESSING...")
+
+        @java_method('(I)V')
+        def onError(self, error):
+            self.retry()
+
+        @java_method('(Landroid/os/Bundle;)V')
+        def onResults(self, results):
+            matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            if matches and matches.size() > 0:
+                spoken = matches.get(0)
+                Clock.schedule_once(lambda dt: self.app.process_speech(spoken))
+            else:
+                self.retry()
+
+        @java_method('(Landroid/os/Bundle;)V')
+        def onPartialResults(self, partialResults):
+            pass
+
+        @java_method('(ILandroid/os/Bundle;)V')
+        def onEvent(self, eventType, params):
+            pass
+
+    class TTSListener(PythonJavaClass):
+        __javainterfaces__ = ['android/speech/tts/TextToSpeech$OnUtteranceCompletedListener']
+        __javacontext__ = 'app'
+
+        def __init__(self, app):
+            super().__init__()
+            self.app = app
+
+        @java_method('(Ljava/lang/String;)V')
+        def onUtteranceCompleted(self, utteranceId):
+            if self.app.is_active:
+                Clock.schedule_once(lambda dt: self.app.listen_again(), 0.3)
+else:
+    def run_on_ui_thread(func):
+        return func
+
+
+class JarvisApp(App):
+    def build(self):
+        self.title = "J.A.R.V.I.S."
+        self.is_active = False
+        self.is_awake = False
+        self.history = []
+        self.paused = False
+        self.prefs = {"theme": "Blue", "light": False, "wake": True, "rate": 1.0}
+        try:
+            with open(os.path.join(self.shared_dir(), "settings.json")) as f:
+                self.prefs.update(json.load(f))
+        except Exception:
+            pass
+        self.api_key = (API_KEY or "").strip() or self.load_saved_key()
+        Window.clearcolor = (0.015, 0.025, 0.07, 1)
+
+        layout = BoxLayout(orientation='vertical', padding=20, spacing=12)
+
+        top_bar = BoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(44))
+        self.status_label = Label(text="STATUS: OFFLINE",
+                                  font_size='15sp', bold=True,
+                                  color=(0.45, 0.85, 1, 1))
+        top_bar.add_widget(self.status_label)
+        settings_btn = IconButton(icon="gear", size_hint=(None, 1), width=dp(60),
+                              background_normal='',
+                              background_color=(0.08, 0.2, 0.35, 1),
+                              font_size='14sp')
+        settings_btn.bind(on_release=lambda x: self.show_settings())
+        self.settings_btn = settings_btn
+        top_bar.add_widget(settings_btn)
+        layout.add_widget(top_bar)
+
+        anchor = AnchorLayout(anchor_x='center', anchor_y='center', size_hint=(1, 1))
+        self.orb = Orb(size_hint=(1, 1))
+        anchor.add_widget(self.orb)
+        layout.add_widget(anchor)
+
+        self.chat_history = Label(
+            text="[b]J.A.R.V.I.S.:[/b] Systems offline. Tap the mic button to begin.\n\n",
+            markup=True, size_hint_y=None, halign='left', valign='top',
+            color=(0.85, 0.92, 1, 1), font_size='15sp')
+        self.chat_history.bind(
+            width=lambda label, width: setattr(label, 'text_size', (width, None)),
+            texture_size=lambda label, size: setattr(label, 'height', size[1]))
+        self.scroll = ScrollView()
+        self.scroll.add_widget(self.chat_history)
+        self.history_popup = Popup(title='Chat History', content=self.scroll,
+                                   size_hint=(0.9, 0.7))
+
+        bottom_bar = BoxLayout(orientation='horizontal', size_hint=(1, None),
+                               height=dp(56), spacing=12)
+        self.history_btn = IconButton(icon="list", size_hint=(0.3, 1),
+                                  background_normal='',
+                                  background_color=(0.08, 0.2, 0.35, 1),
+                                  font_size='15sp')
+        self.history_btn.bind(on_release=lambda x: self.history_popup.open())
+        bottom_bar.add_widget(self.history_btn)
+
+        self.toggle_btn = IconButton(icon="mic", size_hint=(0.7, 1),
+                                 background_normal='',
+                                 background_color=(0.05, 0.45, 0.35, 1),
+                                 font_size='17sp', bold=True)
+        self.toggle_btn.bind(on_press=self.toggle_jarvis)
+        bottom_bar.add_widget(self.toggle_btn)
+        layout.add_widget(bottom_bar)
+
+        if platform == 'android':
+            request_permissions([Permission.RECORD_AUDIO, Permission.CAMERA,
+                                 Permission.CALL_PHONE, Permission.READ_CONTACTS,
+                                 "android.permission.POST_NOTIFICATIONS",
+                                 "android.permission.SEND_SMS"])
+            self.init_android_systems()
+
+        if not self.api_key:
+            Clock.schedule_once(lambda dt: self.ask_key_popup(), 1)
+        self.load_history()
+        self.apply_prefs()
+        return layout
+
+    def start_background_service(self):
+        try:
+            service = autoclass('org.jarvis.jarvisai.ServiceJarvis')
+            service.start(PythonActivity.mActivity, '')
+        except Exception as e:
+            print("Service start error:", e)
+
+    def shared_dir(self):
+        if platform == 'android':
+            return str(PythonActivity.mActivity.getFilesDir().getAbsolutePath())
+        return self.user_data_dir
+
+    def set_foreground(self, on):
+        path = os.path.join(self.shared_dir(), "fg.flag")
+        try:
+            if on:
+                open(path, "w").close()
+            elif os.path.exists(path):
+                os.remove(path)
+        except Exception as e:
+            print("Flag error:", e)
+
+    def on_start(self):
+        self.set_foreground(True)
+
+    def on_pause(self):
+        self.paused = True
+        if self.is_active:
+            self.stop_audio()
+        self.set_foreground(False)
+        return True
+
+    def on_resume(self):
+        self.paused = False
+        self.set_foreground(True)
+        if self.is_active:
+            self.listen_again()
+
+    def apply_prefs(self):
+        color = THEMES.get(self.prefs["theme"], THEMES["Blue"])
+        light = self.prefs["light"]
+        Window.clearcolor = (0.93, 0.95, 0.98, 1) if light else (0.015, 0.025, 0.07, 1)
+        self.status_label.color = (0.05, 0.1, 0.25, 1) if light else (0.45, 0.85, 1, 1)
+        self.settings_btn.background_color = color
+        self.history_btn.background_color = color
+        if not self.is_active:
+            self.toggle_btn.background_color = color
+
+    def set_pref(self, name, value):
+        self.prefs[name] = value
+        try:
+            with open(os.path.join(self.shared_dir(), "settings.json"), "w") as f:
+                json.dump(self.prefs, f)
+        except Exception as e:
+            print("Settings error:", e)
+        self.apply_prefs()
+
+    def show_settings(self):
+        box = BoxLayout(orientation='vertical', padding=10, spacing=8)
+
+        def button(text, action, color=(0.2, 0.25, 0.3, 1)):
+            b = Button(text=text, background_normal='', background_color=color)
+            b.bind(on_release=action)
+            box.add_widget(b)
+            return b
+
+        for name, color in THEMES.items():
+            button(name + " theme", lambda x, n=name: self.set_pref("theme", n), color)
+
+        def flip(widget, key, title):
+            self.set_pref(key, not self.prefs[key])
+            widget.text = title + (": ON" if self.prefs[key] else ": OFF")
+
+        for key, title in (("light", "Light mode"), ("wake", "Wake word")):
+            button(title + (": ON" if self.prefs[key] else ": OFF"),
+                   lambda x, k=key, t=title: flip(x, k, t))
+
+        box.add_widget(Label(text="Voice speed"))
+        slider = Slider(min=0.5, max=1.8, value=self.prefs["rate"])
+        slider.bind(value=lambda x, v: self.set_pref("rate", round(v, 1)))
+        box.add_widget(slider)
+        button("Arc popup permission", lambda x: self.ask_overlay())
+        button("Clear chat history", lambda x: self.clear_history())
+        button("Change API key", lambda x: self.ask_key_popup())
+        Popup(title="Settings", content=box, size_hint=(0.9, 0.9)).open()
+
+    def ask_overlay(self):
+        if platform == 'android':
+            context = PythonActivity.mActivity
+            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                         Uri.parse("package:" + context.getPackageName())))
+
+    def clear_history(self):
+        self.history = []
+        self.chat_history.text = ""
+        self.save_history()
+
+    def key_path(self):
+        return os.path.join(self.shared_dir(), "api_key.txt")
+
+    def load_saved_key(self):
+        try:
+            with open(self.key_path()) as f:
+                return f.read().strip()
+        except Exception:
+            return ""
+
+    def ask_key_popup(self):
+        content = BoxLayout(orientation='vertical', padding=10, spacing=10)
+        content.add_widget(Label(text="Paste your Gemini API key below:"))
+        text_input = TextInput(hint_text="API key", multiline=False)
+        content.add_widget(text_input)
+        save_btn = Button(text="Save Key", size_hint_y=None, height=50)
+        content.add_widget(save_btn)
+        popup = Popup(title="API Key", content=content,
+                      size_hint=(0.9, 0.45), auto_dismiss=True)
+
+        def on_save(instance):
+            value = text_input.text.strip()
+            if not value:
+                return
+            try:
+                with open(self.key_path(), "w") as f:
+                    f.write(value)
+            except Exception as e:
+                print("Key save error:", e)
+            self.api_key = value
+            popup.dismiss()
+
+        save_btn.bind(on_press=on_save)
+        popup.open()
+
+    def load_history(self):
+        filepath = os.path.join(self.user_data_dir, "history.json")
+        if os.path.exists(filepath):
+            try:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if data:
+                    self.chat_history.text = "\n".join(data) + "\n"
+            except Exception:
+                pass
+
+    def save_history(self):
+        filepath = os.path.join(self.user_data_dir, "history.json")
+        try:
+            with open(filepath, "w", encoding="utf-8") as f:
+                json.dump(self.chat_history.text.splitlines(), f)
+        except Exception:
+            pass
+
+    @run_on_ui_thread
+    def init_android_systems(self):
+        context = PythonActivity.mActivity
+        self.recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        self.speech_listener = SpeechListener(self)
+        self.recognizer.setRecognitionListener(self.speech_listener)
+
+        self.speech_intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        self.speech_intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        self.speech_intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE,
+                                    context.getPackageName())
+        self.speech_intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+
+        self.tts = TextToSpeech(context, None)
+        self.tts_listener = TTSListener(self)
+        self.camera_manager = context.getSystemService(Context.CAMERA_SERVICE)
+        self.camera_id = self.camera_manager.getCameraIdList()[0]
+
+    def toggle_jarvis(self, instance):
+        if platform != 'android':
+            self.append_chat("[i]Android features run only in the APK.[/i]\n\n")
+            return
+
+        if not self.is_active:
+            self.is_active = True
+            self.is_awake = not self.prefs["wake"]
+            self.start_background_service()
+            self.toggle_btn.set_icon("stop")
+            self.toggle_btn.background_color = (0.55, 0.1, 0.12, 1)
+            self.respond("Jarvis online. Say Jarvis when you need me.")
+        else:
+            self.is_active = False
+            self.is_awake = False
+            self.toggle_btn.set_icon("mic")
+            self.toggle_btn.background_color = (0.05, 0.45, 0.35, 1)
+            self.update_status("STATUS: OFFLINE")
+            self.stop_audio()
+            self.stop_background_service()
+
+    def stop_background_service(self):
+        try:
+            service = autoclass('org.jarvis.jarvisai.ServiceJarvis')
+            service.stop(PythonActivity.mActivity)
+        except Exception as e:
+            print("Service stop error:", e)
+
+    @run_on_ui_thread
+    def stop_audio(self):
+        if hasattr(self, 'recognizer'):
+            self.recognizer.cancel()
+        if hasattr(self, 'tts'):
+            self.tts.stop()
+
+    @run_on_ui_thread
+    def listen_again(self):
+        if self.is_active and not self.paused and hasattr(self, 'recognizer'):
+            self.recognizer.startListening(self.speech_intent)
+
+    def process_speech(self, text):
+        if not self.is_active:
+            return
+        lower = text.lower().strip()
+
+        if not self.is_awake:
+            if "jarvis" not in lower:
+                self.listen_again()
+                return
+            self.is_awake = True
+            lower = lower.replace("hey jarvis", "").replace("jarvis", "").strip()
+            if not lower:
+                self.append_chat("[b]You:[/b] Jarvis\n")
+                self.respond("Yes, Sir?")
+                return
+            text = lower
+
+        self.append_chat(f"[b]You:[/b] {text}\n")
+
+        if any(w in lower for w in ["go to sleep", "standby", "stop listening"]):
+            self.is_awake = False
+            self.respond("Going into standby. Say Jarvis whenever you need me.")
+            return
+
+        for tail in (" ka matlab batao", " ka matlab kya hai", " ka matlab"):
+            if lower.endswith(tail):
+                word = lower[:-len(tail)].replace("jarvis", "").strip()
+                meaning = HINDI_TO_ENGLISH.get(word) or ENGLISH_TO_HINDI.get(word)
+                if meaning:
+                    self.respond(f"{word} means {meaning}.")
+                    return
+
+        try:
+            if self.close_target(lower):
+                return
+            if self.execute_device_command(lower):
+                return
+        except Exception as e:
+            print("Command error:", e)
+            self.respond(f"Sorry Sir, I could not do that. {e}")
+            return
+
+        self.update_status("STATUS: THINKING...")
+        threading.Thread(target=self.ask_gemini, args=(text,), daemon=True).start()
+
+    def open_target(self, cmd):
+        if cmd.startswith("open "):
+            return cmd[5:].strip()
+        for tail in (" kholo", " khol do", " kholna", " chalu karo"):
+            if cmd.endswith(tail):
+                return cmd[:-len(tail)].strip()
+        return None
+
+    def close_target(self, cmd):
+        if cmd in ("close", "band karo", "close app", "app band karo"):
+            PythonActivity.mActivity.moveTaskToBack(True)
+            self.respond("App band ho gaya.")
+            return True
+        return False
+
+    def execute_device_command(self, cmd):
+        context = PythonActivity.mActivity
+
+        if "flashlight on" in cmd or "torch on" in cmd:
+            self.set_flashlight(True)
+            self.respond("Flashlight turned on.")
+            return True
+        if "flashlight off" in cmd or "torch off" in cmd:
+            self.set_flashlight(False)
+            self.respond("Flashlight turned off.")
+            return True
+
+        if "battery" in cmd:
+            bm = context.getSystemService(Context.BATTERY_SERVICE)
+            level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            self.respond(f"Battery is currently at {level} percent.")
+            return True
+
+        if "what time" in cmd or "current time" in cmd or "time batao" in cmd:
+            now = datetime.datetime.now().strftime("%I:%M %p")
+            self.respond(f"The time is {now}.")
+            return True
+
+        msg = (cmd.replace("कॉल", "call").replace("फोन", "phone")
+                  .replace("मैसेज", "message").replace("भेजो", "bhejo"))
+        app = "whatsapp" if "whatsapp" in msg else ("sms" if "message" in msg or "sms" in msg else None)
+        if app:
+            for sep in (" saying ", " that ", " bolo ", " likho ", " ki "):
+                if sep in msg:
+                    head, body = msg.split(sep, 1)
+                    return self.send_message(app, self.clean_name(head), body.strip())
+
+        words = msg.split()
+        if "call" in words or "phone" in words:
+            name = self.clean_name(msg)
+            digits = "".join(filter(str.isdigit, name))
+            number = digits if len(digits) >= 3 else self.find_contact_number(name)
+            if number:
+                call_intent = Intent(Intent.ACTION_CALL)
+                call_intent.setData(Uri.parse("tel:" + number))
+                context.startActivity(call_intent)
+                self.respond("Calling " + name + ".")
+            else:
+                self.respond("I could not find " + name + " in your contacts.")
+            return True
+
+        target = self.open_target(cmd)
+        if target:
+            if "settings" in target:
+                context.startActivity(Intent("android.settings.SETTINGS"))
+                self.respond("Opening Settings.")
+                return True
+            if "camera" in target:
+                context.startActivity(Intent("android.media.action.STILL_IMAGE_CAMERA"))
+                self.respond("Opening camera.")
+                return True
+            pm = context.getPackageManager()
+            apps = pm.getInstalledApplications(0)
+            for i in range(apps.size()):
+                info = apps.get(i)
+                label = str(pm.getApplicationLabel(info)).lower()
+                if target in label:
+                    intent = pm.getLaunchIntentForPackage(info.packageName)
+                    if intent:
+                        context.startActivity(intent)
+                        self.respond(f"Opening {target}.")
+                        return True
+            self.respond(f"I could not find {target} on your phone.")
+            return True
+
+        return False
+
+    def clean_name(self, text):
+        skip = {"call", "phone", "karo", "kar", "do", "lagao", "milao", "ko", "to", "please",
+                "send", "message", "sms", "whatsapp", "bhejo", "bhej", "a", "on", "me", "करो", "को", "लगाओ"}
+        return " ".join(w for w in text.split() if w not in skip)
+
+    def send_message(self, app, name, body):
+        number = self.find_contact_number(name)
+        if not number:
+            self.respond("I could not find " + name + " in your contacts.")
+        elif app == "sms":
+            SmsManager = autoclass('android.telephony.SmsManager')
+            SmsManager.getDefault().sendTextMessage(number, None, body, None, None)
+            self.respond("Message sent to " + name + ".")
+        else:
+            digits = "".join(filter(str.isdigit, number)).lstrip("0")
+            if len(digits) == 10:
+                digits = "91" + digits
+            intent = Intent(Intent.ACTION_VIEW)
+            intent.setData(Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(body)))
+            PythonActivity.mActivity.startActivity(intent)
+            self.respond("Message is ready. Please tap send.")
+        return True
+
+    def find_contact_number(self, name):
+        if not name:
+            return None
+        try:
+            resolver = PythonActivity.mActivity.getContentResolver()
+            cursor = resolver.query(Phone.CONTENT_URI, None, None, None, None)
+            if not cursor:
+                return None
+            name_idx = cursor.getColumnIndex("display_name")
+            num_idx = cursor.getColumnIndex("data1")
+            exact, partial = None, None
+            while cursor.moveToNext():
+                c_name = (cursor.getString(name_idx) or "").lower()
+                if c_name == name:
+                    exact = cursor.getString(num_idx)
+                    break
+                if partial is None and name in c_name:
+                    partial = cursor.getString(num_idx)
+            cursor.close()
+            return exact or partial
+        except Exception as e:
+            print("Contacts error:", e)
+            return None
+
+    @run_on_ui_thread
+    def set_flashlight(self, enabled):
+        try:
+            self.camera_manager.setTorchMode(self.camera_id, enabled)
+        except Exception as e:
+            message = f"[i]Torch error: {e}[/i]\n"
+            Clock.schedule_once(lambda dt: self.append_chat(message))
+
+    def ask_gemini(self, prompt, model=MODEL):
+        try:
+            key = (self.api_key or "").strip()
+            if not key:
+                raise ValueError("API key missing")
+            import ssl
+            import certifi
+            contents = self.history + [{"role": "user", "parts": [{"text": prompt}]}]
+            body = json.dumps({
+                "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                "contents": contents,
+            }).encode()
+            request = urllib.request.Request(
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model}:generateContent",
+                data=body,
+                headers={"Content-Type": "application/json", "x-goog-api-key": key})
+            context = ssl.create_default_context(cafile=certifi.where())
+            with urllib.request.urlopen(request, timeout=30, context=context) as response:
+                data = json.load(response)
+            parts = data["candidates"][0]["content"]["parts"]
+            reply = "".join(p.get("text", "") for p in parts).replace("*", "").strip()
+            self.history = (contents + [{"role": "model", "parts": [{"text": reply}]}])[-20:]
+        except urllib.error.HTTPError as e:
+            if e.code == 503 and model == MODEL:
+                return self.ask_gemini(prompt, "gemini-3.5-flash-lite")
+            detail = ""
+            try:
+                detail = json.loads(e.read().decode())["error"]["message"][:160]
+            except Exception:
+                pass
+            print("Gemini HTTP error:", e.code, detail)
+            reply = f"Network error {e.code}. {detail}"
+        except Exception as e:
+            print("Gemini error:", e)
+            reply = f"I am unable to connect right now. Error: {e}"
+        Clock.schedule_once(lambda dt: self.respond(reply))
+
+    def respond(self, reply):
+        self.append_chat(f"[b]J.A.R.V.I.S.:[/b] {reply}\n\n")
+        self.update_status("STATUS: SPEAKING...")
+        self.speak(reply)
+
+    @run_on_ui_thread
+    def speak(self, text):
+        if hasattr(self, 'tts'):
+            hindi = any('\u0900' <= c <= '\u097f' for c in text)
+            self.tts.setLanguage(Locale("hi" if hindi else "en", "IN"))
+            self.tts.setSpeechRate(float(self.prefs["rate"]))
+            self.tts.setOnUtteranceCompletedListener(self.tts_listener)
+            params = HashMap()
+            params.put("utteranceId", "jarvis_msg")
+            self.tts.speak(text, TextToSpeech.QUEUE_FLUSH, params)
+
+    def update_status(self, status):
+        self.status_label.text = status
+        if "SPEAKING" in status:
+            self.orb.set_state("speaking")
+        elif "THINKING" in status or "PROCESSING" in status:
+            self.orb.set_state("thinking")
+        elif "LISTENING" in status or "ACTIVE" in status:
+            self.orb.set_state("listening")
+        else:
+            self.orb.set_state("idle")
+
+    def append_chat(self, text):
+        self.chat_history.text += text
+        self.scroll.scroll_y = 0
+        self.save_history()
+
+
+if __name__ == "__main__":
+    JarvisApp().run()
