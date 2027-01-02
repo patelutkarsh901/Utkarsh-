@@ -89,7 +89,7 @@ jobs:
           ls "$SDK/build-tools"
 
       - name: Build APK with Buildozer
-        run: buildozer -v android debug
+        run: buildozer --verbose android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
