@@ -76,7 +76,7 @@ class IconButton(Button):
                     Rectangle(pos=(cx - s * 0.6, y - s * 0.07), size=(s * 0.14, s * 0.14))
 
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are Madav, a smart, witty hands-free AI assistant with the wishdom and playful of Krishna. "
                  "Keep every response concise with zero markdown symbols. "
                  "Always respond in the user's language. "
