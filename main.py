@@ -80,7 +80,7 @@ class IconButton(Button):
 THEMES = {"Blue": (0.08, 0.2, 0.35, 1), "Cyan": (0.0, 0.5, 0.6, 1),
           "Iron Man": (0.6, 0.08, 0.08, 1), "Gold": (0.65, 0.48, 0.05, 1)}
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = ("You are JARVIS, a smart, witty hands-free AI assistant. "
                  "Keep every response concise with zero markdown symbols. "
                  "Always respond in the user's language. "
